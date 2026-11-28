@@ -31,7 +31,7 @@ See [Linux setup](docs/LINUX_SETUP.md) for Python-only setup, registration, uplo
 
 For a ready-to-upload test pair, see [sample test documents](sample_documents/README.md): a fictional vendor agreement and a third-party security policy with deliberate differences for citation and comparison questions.
 
-For a public demo link, follow the [Vercel + Render + Cloudflare R2 deployment guide](DEPLOYMENT_GUIDE.md). The Render Blueprint is in `render.yaml`.
+For a free-tier personal demo deployment, follow the [Vercel + Render + Supabase + Upstash + Cloudflare R2 guide](DEPLOYMENT_GUIDE.md). The Render Blueprint is in `render.yaml` and creates only the free API service; the external providers are configured by following the guide.
 
 ## Backend unit tests
 

@@ -1,80 +1,101 @@
-# Publish DocuSentinel with Vercel, Render, and Cloudflare R2
+# Free demo deployment (Vercel + Render + Supabase + Upstash + Cloudflare R2)
 
-This guide creates one public frontend URL while keeping the FastAPI API, Celery worker, PostgreSQL, Redis-compatible queue, and uploaded files on services that persist data. It is aimed at a personal demo, not confidential customer data or a production compliance product.
+This guide is for a personal/portfolio demo. It uses free tiers only. The services can sleep or pause, have small quotas, and do not provide production uptime. Do not upload real or confidential contracts.
 
-## What you need
+## Services and limits
 
-- A GitHub account and a **private** repository for this project.
-- A Render account for the API, background worker, PostgreSQL, and Key Value (Redis-compatible).
-- A Vercel account for the Next.js frontend.
-- A Cloudflare account and a private R2 bucket for uploaded documents. The API and Celery worker are separate Render services, so local container disk is not shared between them.
-- A Groq API key if you want live model-generated responses. Without it, the app can run with its deterministic demo response, but this is not live Groq AI.
+- **Vercel Hobby:** hosts the Next.js frontend. Hobby is free for personal, non-commercial projects.
+- **Render Free:** hosts the FastAPI backend. It sleeps after 15 minutes without requests, so its first request can be slow. This project uses synchronous document ingestion on the free plan because Render does not offer a free background worker.
+- **Supabase Free:** PostgreSQL with pgvector; currently 500 MB database and 1 GB file storage (we use its database only). Projects with low activity may pause after a week.
+- **Upstash Redis Free:** session store; currently 250 MB and 500,000 commands/month.
+- **Cloudflare R2:** uploaded files; currently 10 GB-month Standard storage, 1 million Class A operations, 10 million Class B operations, and no egress charge within the free allowance.
+- **Groq:** optional live AI. Keep the account on its free tier; rate limits apply. Without a key, the app uses its demo response and is not live AI.
 
-Before creating Render services, create the private R2 bucket and an access token scoped to that bucket. Keep the token ID, token secret, bucket name, and account ID endpoint ready for the Render environment form; never add them to GitHub.
+Free quotas and terms can change. Do not choose a paid plan, enable pay-as-you-go, or add a billing method if you require a hard $0 bill. If a provider asks you to enable paid billing before creating a resource, stop and do not confirm it. When a free quota is reached, the service may pause, throttle, or reject requests.
 
-## 1. Put only safe project files on GitHub
+## 1. Make sure GitHub has the code you are deploying
 
-The root `.gitignore` excludes `.env`, `frontend/.env.local`, local uploads, Python caches, and build output. Never upload or paste secret values into GitHub. Keep `.env.example` as the placeholder template.
+Repository URL: <https://github.com/YASHIKAA25/DocuSentinel>
 
-In Ubuntu WSL, from the project directory:
+The local project must be pushed to that repository before Vercel and Render can import it. This checkout has no GitHub remote or commit yet, so it is not currently connected to the URL above. A read-only check found no remote branches at that URL, so it appears empty. The frontend source is now included as normal files, and its old nested Git metadata is kept locally as an ignored backup.
 
-```bash
-cd /mnt/c/Users/yashi/OneDrive/Desktop/docusentinel
-git init
-git add .
+In PowerShell, first check that local secret files are not staged:
+
+```powershell
+cd C:\Users\yashi\OneDrive\Desktop\docusentinel
 git status --short
 ```
 
-Before continuing, confirm that `.env`, `frontend/.env.local`, and `storage/` do **not** appear in the staged file list. Create an empty private repository on GitHub, then connect and push it:
+`.env`, `frontend/.env.local`, and `storage/` must not be included. Never paste keys/passwords into GitHub. The root `.gitignore` excludes these files. Do not use `git push --force`.
 
-```bash
+The current project files are staged locally. If the status confirms the secret files are absent, connect and push with:
+
+```powershell
 git branch -M main
-git remote add origin https://github.com/YOUR_GITHUB_NAME/YOUR_PRIVATE_REPO.git
-git commit -m "Prepare DocuSentinel deployment"
+git remote add origin https://github.com/YASHIKAA25/DocuSentinel.git
+git status --short
+git commit -m "Prepare DocuSentinel free demo deployment"
 git push -u origin main
 ```
 
-Replace the two uppercase placeholders with your GitHub account and repository. Do not publish this app as a public repository while you are learning deployment; the repository contains application code and sample documents.
+GitHub may ask you to sign in in a browser. If `git remote add` says `origin` already exists, stop and inspect `git remote -v`; don't replace it blindly. If the push says the remote is not empty or has unrelated history, stop and ask for help; never force-push.
 
-## 2. Create Render services from the Blueprint
+## 2. Create the Supabase database
 
-1. Open [Render Dashboard](https://dashboard.render.com/), choose **New → Blueprint**, and connect the private GitHub repository.
-2. Render reads `render.yaml` and previews the services it will create: API, Celery worker, PostgreSQL, and Key Value. Choose the Singapore region for these services.
-3. Confirm the resource list and create the Blueprint. The API has a public HTTPS URL; the worker, database, and Redis-compatible queue are internal services.
-4. Enter the prompted secrets in the API service’s **Environment**: `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD`, `GROQ_API_KEY`, `S3_ENDPOINT_URL`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, and `S3_BUCKET`. Use a new, unique, long admin password. Leave no placeholder passwords in production. The endpoint is `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`; `S3_REGION` is already `auto`.
-5. Save the environment variables and let the API redeploy. The worker reads the same R2 values from the API service through Render's internal service references.
-6. Open the API service URL with `/health` and `/ready`. `/ready` should return `"status":"ready"` with both PostgreSQL and Redis checks true.
+1. Sign up at <https://supabase.com> and create a Free project. Choose a database password and save it privately. Choose Singapore (or the closest available region).
+2. In the project dashboard, open **SQL Editor**, run `CREATE EXTENSION IF NOT EXISTS vector;` and confirm there is no error.
+3. Open **Project Settings → Database → Connection string** and choose **Session pooler**. Copy the URI. Do not post it in chat or GitHub.
+4. For Render's `DATABASE_URL`, change only the URI prefix from `postgresql://` to `postgresql+psycopg2://`. Keep the host, port, database, username, and URL-encoded password intact. Use the session pooler URL, not a direct IPv6-only connection.
 
-The bootstrap admin is created once on production startup from the two configured `BOOTSTRAP_ADMIN_*` values. The API does not seed the local demo accounts outside development.
+## 3. Create the Upstash Redis database
 
-## 3. Deploy the frontend to Vercel
+1. Sign up at <https://console.upstash.com> and create a **Redis** database on the Free plan, near Singapore.
+2. From the database's **Details** page, copy its Redis URL (the TLS URL starts with `rediss://`). This is Render's `REDIS_URL`.
+3. Keep this URL private. Do not select Pay as You Go.
 
-1. Open [Vercel](https://vercel.com/new) and import the same GitHub repository.
-2. Set **Root Directory** to `frontend`; keep the Next.js framework preset and default build/install commands.
-3. Add the environment variable `NEXT_PUBLIC_API_BASE_URL` with the public Render API URL, for example `https://docusentinel-api.onrender.com` (use the actual URL shown by Render).
-4. Deploy. Vercel gives the frontend a public `https://….vercel.app` URL.
+## 4. Create the Cloudflare R2 bucket and key
 
-## 4. Allow the Vercel URL in backend CORS
+1. Sign up at <https://dash.cloudflare.com> and open **R2 Object Storage**.
+2. Create a **Standard** bucket, for example `docusentinel-files`, in a nearby location. Do not enable Infrequent Access or a paid add-on.
+3. In **R2 → Manage R2 API Tokens**, create a token with **Object Read & Write** permission limited to this bucket. Save the Access Key ID and Secret Access Key when shown; the secret may only be displayed once.
+4. Copy the Cloudflare account ID from the dashboard. Set the endpoint to `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` (replace the placeholder). Set `S3_BUCKET` to the exact bucket name and `S3_REGION` to `auto`.
+5. Never make this bucket public. The app accesses it through the API credentials.
 
-1. Copy the exact production Vercel URL, including `https://` and no trailing slash.
-2. In Render → `docusentinel-api` → **Environment**, add `CORS_ORIGINS` with that exact URL. For example: `https://your-project.vercel.app`.
-3. Save the change and let Render redeploy the API.
-4. If you later add a custom domain or change the Vercel URL, update `CORS_ORIGINS` and redeploy the API.
+## 5. Create the free backend on Render
 
-## 5. Test the public deployment
+1. Create a Groq API key at <https://console.groq.com/keys> if you want live AI. Stay on the Free tier; otherwise leave the key blank and use demo responses.
+2. Open <https://dashboard.render.com/> → **New + → Blueprint** and connect `YASHIKAA25/DocuSentinel`, branch `main`.
+3. Render should read `render.yaml` and show only one service, `docusentinel-api`, with the **Free** plan. Do not continue if it shows a paid worker/database/Redis service or any price.
+4. When prompted, fill these values:
 
-1. Open the Vercel URL and sign in with the bootstrap admin email and password you set in Render.
-2. Upload one of the fictional DOCX files in `sample_documents/`; select **Contract** for the agreement and **Policy** for the policy.
-3. Wait for the upload status to become **Ready**. This checks the API, database, R2 file transfer, Redis queue, and worker together.
-4. Ask AI Analyst: “Compare the security incident reporting deadlines in these two documents.” Check that the response has citations for the uploaded documents.
-5. If upload fails, check Render API and worker logs, verify the R2 bucket settings, then check `CORS_ORIGINS` and `NEXT_PUBLIC_API_BASE_URL` for exact URL spelling.
+   - `DATABASE_URL`: the Supabase Session pooler URI with the prefix changed as described above.
+   - `REDIS_URL`: the Upstash `rediss://...` URL.
+   - `S3_ENDPOINT_URL`: your Cloudflare R2 account endpoint.
+   - `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET`: values from the R2 step.
+   - `GROQ_API_KEY`: your free-tier key, or leave blank if the form permits it.
+   - `BOOTSTRAP_ADMIN_EMAIL`: your email address.
+   - `BOOTSTRAP_ADMIN_PASSWORD`: a unique long password. Store it in a password manager; it is used for the first admin account only.
+   - `CORS_ORIGINS`: temporary value `http://localhost:3000`; update it after Vercel gives you the real URL.
 
-## Cost and demo limitations
+   Render generates `SECRET_KEY` and sets `INGESTION_MODE=inline` from `render.yaml`.
+5. Create the service and wait for the first deploy. Copy its URL, such as `https://docusentinel-api.onrender.com`.
+6. Open `<backend-url>/health` and confirm JSON with `"status":"ok"`. Then open `<backend-url>/ready`; `postgres` and `redis` should both be `true`. If startup fails, open Render **Logs** and check the database/Redis/R2 environment variables. Do not share their values in screenshots.
 
-For always-on small Render services, current listed baseline prices are about $7/month for the API, $7/month for the worker, $6/month for small PostgreSQL, and $10/month for 256 MB Key Value: about **$30/month**, plus any storage, bandwidth, tax, and Groq usage. Vercel Hobby is free only for personal/non-commercial use. Cloudflare R2 currently includes 10 GB-month of Standard storage and free egress within its free tier. Prices and plan limits can change; check provider billing pages before creating resources.
+## 6. Deploy the frontend to Vercel
 
-Render free web services spin down after 15 minutes idle; free PostgreSQL expires after 30 days; free Key Value does not persist data; and background workers/persistent disks are paid. Those free limits make a fragile demo for this app. See [Render free-plan limits](https://render.com/docs/free), [Render pricing](https://render.com/pricing), [Vercel Hobby terms](https://vercel.com/docs/plans/hobby), and [Cloudflare R2 pricing](https://developers.cloudflare.com/r2/pricing/).
+1. Open <https://vercel.com/new> and import `YASHIKAA25/DocuSentinel` from GitHub. Use the free **Hobby** plan for a personal, non-commercial demo.
+2. In project setup, set **Root Directory** to `frontend`.
+3. Add environment variable `NEXT_PUBLIC_API_BASE_URL` = the Render backend URL, without a trailing slash, for example `https://docusentinel-api.onrender.com`.
+4. Deploy and copy the frontend URL, such as `https://docusentinel.vercel.app`.
 
-## Product boundary
+## 7. Connect CORS and verify the full app
 
-This deployment is suitable for a portfolio/demo using fictional or non-sensitive files. The project still uses deterministic token-hash embeddings and has no malware-scanning pipeline or formal migration rollout. Do not upload confidential customer contracts or represent its findings as a compliance certification. Production customer use needs a security review, stronger password hashing/session design, backup/restore drills, migration management, upload scanning, access-control tests, and model/retrieval evaluation.
+1. In Render → `docusentinel-api` → **Environment**, change `CORS_ORIGINS` to the exact Vercel URL, including `https://` and without a trailing slash. Save; Render redeploys.
+2. Open the Vercel URL, sign in with the bootstrap admin email/password, and start with one small fictional `.txt` or `.docx` file.
+3. Wait for its status to become **Ready**. Inline ingestion means the upload may take time. Then open AI Analyst and ask a question answered by that document; check the citations.
+4. If the frontend says **Failed to fetch**, check Render `/health`, then `/ready`, and confirm CORS matches the exact Vercel URL. If login fails, check the backend logs and confirm the admin bootstrap was created successfully.
+5. Render sleeps after idle time; the first visit after that can take about a minute. Supabase may need to be resumed if its dashboard says the project is paused. Uploaded files are in R2 and are not stored on Render's temporary disk.
+
+## What this free deployment is and is not
+
+It produces one public Vercel link backed by the API, database, session store, document storage, and optional live Groq AI. It is a portfolio/demo deployment, not an always-on commercial product: the free services can sleep, pause, throttle, or change their quotas. Upload processing runs inside the API request without a background queue on this plan, so start with small files. Keep the project on free plans and monitor each provider's usage page.

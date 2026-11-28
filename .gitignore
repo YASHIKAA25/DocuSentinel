@@ -13,7 +13,7 @@ node_modules/
 frontend/.next/
 frontend/out/
 frontend/.vercel/
-frontend/.git/
+frontend/.git*/
 .vercel/
 __pycache__/
 *.py[cod]

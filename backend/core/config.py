@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     s3_secret_access_key: str | None = None
     s3_bucket: str | None = None
     s3_region: str = "auto"
+    ingestion_mode: str = "celery"
     max_upload_bytes: int = 25 * 1024 * 1024
     embedding_dimension: int = 1536
     retrieval_top_k: int = 8

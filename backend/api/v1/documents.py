@@ -115,20 +115,31 @@ async def upload_document(
     )
     db.commit()
 
-    # Async Celery queue dispatch with safe dev synchronous fallback
-    try:
-        from workers.ingestion import process_document_version
-        process_document_version.delay(str(version.id), principal.tenant_id)
-    except Exception as exc:
-        logger.info("Celery queue dispatch fallback to synchronous processing: %s", exc)
+    # Free web-only deployments have no background worker, so process inline.
+    # Local and paid deployments can keep using the Celery worker.
+    if settings.ingestion_mode.strip().lower() == "inline":
         try:
             process_version(db, version.id, principal.tenant_id, principal.email)
-            job = db.get(DocumentProcessingJob, job.id) or job
         except Exception as sync_exc:
             logger.exception("Synchronous ingestion failed: %s", sync_exc)
+            job = db.get(DocumentProcessingJob, job.id) or job
             job.status = "Failed"
-            job.error_message = str(sync_exc)
+            job.error_message = str(sync_exc)[:2000]
             db.commit()
+    else:
+        try:
+            from workers.ingestion import process_document_version
+            process_document_version.delay(str(version.id), principal.tenant_id)
+        except Exception as exc:
+            logger.info("Celery queue dispatch fallback to synchronous processing: %s", exc)
+            try:
+                process_version(db, version.id, principal.tenant_id, principal.email)
+            except Exception as sync_exc:
+                logger.exception("Synchronous ingestion failed: %s", sync_exc)
+                job = db.get(DocumentProcessingJob, job.id) or job
+                job.status = "Failed"
+                job.error_message = str(sync_exc)[:2000]
+                db.commit()
 
     db.refresh(doc)
     db.refresh(job)
