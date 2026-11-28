@@ -1,0 +1,22 @@
+ACME VENDOR SERVICES AGREEMENT
+
+Parties
+Acme Corporation and Northstar Cloud Services agree to the following terms.
+
+Payment
+Invoices are payable within 30 days of receipt.
+
+Termination
+Either party may terminate this agreement with 15 days written notice.
+
+Confidentiality
+Each party shall protect Confidential Information and use it only to perform this agreement.
+
+Data retention
+Provider may retain customer data for 10 years after termination.
+
+Governing law
+This agreement is governed by the laws of New York.
+
+Liability
+The aggregate liability of each party is limited to fees paid during the preceding twelve months.

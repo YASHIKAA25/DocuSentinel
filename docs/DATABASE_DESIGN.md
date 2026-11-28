@@ -1,0 +1,9 @@
+# Database Design
+
+SQLAlchemy models are under `backend/models/`. Tables cover users, organizations/workspaces and memberships, sessions, documents and versions, document chunks, processing jobs, controls/frameworks, evidence candidates/mappings/reviews, compliance findings, policies, review records, and audit events.
+
+Documents own versions; versions own chunks and ingestion jobs. Chunks carry document/version, workspace/organization/legacy tenant identifiers, provenance coordinates, text, a 1536-dimensional pgvector value, and a `tsvector` column. Controls belong to frameworks. Evidence mappings reference a control, document, version, and chunk; reviews reference mappings. Most identifiers are PostgreSQL UUIDs. JSONB stores parser metadata and audit details.
+
+`core/database.py` builds a pooled SQLAlchemy engine. `initialize_database()` enables `vector`, calls `metadata.create_all`, and applies additive `ALTER TABLE` statements. The existing local schema had legacy required `users.tenant_id` and `users.role` columns, required `audit_events.tenant_id` and `audit_events.actor`, and lacked several current document/audit columns. The ORM now maps and populates the legacy required fields, while startup adds absent current columns using `ADD COLUMN IF NOT EXISTS`, preserving existing rows. There is an Alembic dependency in requirements, but no configured migration environment or revision was found. Startup DDL is for local prototype compatibility, not a production migration strategy.
+
+The fixed vector dimension is 1536. It must be coordinated with any embedding model change. No pgvector ANN or PostgreSQL FTS indexes were verified. `tenant_scope()` is the reusable query boundary for records with workspace/organization ownership, including null-workspace legacy organization rows.
